@@ -8,7 +8,7 @@ const bodyParser = require('body-parser');
 const session = require('express-session');
 
 const passport = require('passport');
-const OidcStrategy = require('passport-openidconnect');
+const login = require('./login');
 const app = express();
 const path = require('path');
 
@@ -44,17 +44,17 @@ passport.deserializeUser(function (user, done) {
   done(null, JSON.parse(user));
 });
 
-passport.use(
-    'faforever',
-  new OidcStrategy({
-      issuer: OAUTH_URL + '/',
+const authenticate = login(
+    passport,
+    {
+      issuer: OAUTH_URL,
       tokenURL: OAUTH_URL + '/oauth2/token',
       authorizationURL: OAUTH_URL + '/oauth2/auth',
       userInfoURL: OAUTH_URL + '/userinfo?schema=openid',
       clientID: CLIENT_ID,
       clientSecret: CLIENT_SECRET,
       callbackURL: CALLBACK_URL,
-      scope: ['openid', 'public_profile', 'vote']
+      scope: ['public_profile', 'vote'] // Passport adds openid
     },
     function (iss, sub, profile, jwtClaims, accessToken, refreshToken, params, verified) {
       request.get(
@@ -72,11 +72,13 @@ passport.use(
           return verified(null, user);
         }
       );
-    })
+    },
+    process.env.FAF_DOMAIN,
+    (process.env.FAF_REGIONS || '').split(',').filter(Boolean)
 );
 
 app.get(['/auth', '/login'],
-  passport.authenticate('faforever'),
+  authenticate,
   function (req, res) {
       console.log('Successful authentication, redirect home.');
       res.redirect('/vote');
